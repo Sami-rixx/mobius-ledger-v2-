@@ -1,4 +1,6 @@
 import db from '../config/database.js';
+import { resolveOrder } from '../utils/sortUtils.js';
+import { toCents } from '../utils/money.js';
 
 /**
  * Student Charge Model
@@ -45,6 +47,25 @@ const FIELDS = {
   CREATED_BY: 'created_by',
   UPDATED_BY: 'updated_by'
 };
+
+// Allowlist of symbolic sort keys -> real column expressions (prevents
+// ORDER BY SQL injection from client-supplied orderBy/orderDir values).
+const STUDENT_CHARGE_SORT_COLUMNS = {
+  'sc.amount': 'sc.amount',
+  'sc.charge_type': 'sc.charge_type',
+  'sc.class_id': 'sc.class_id',
+  'sc.created_at': 'sc.created_at',
+  'sc.due_date': 'sc.due_date',
+  'sc.id': 'sc.id',
+  'sc.is_active': 'sc.is_active',
+  'sc.name': 'sc.name',
+  'sc.updated_at': 'sc.updated_at',
+  class_name: 'c.name',
+  assignment_count: 'assignment_count',
+  total_paid: 'total_paid',
+  total_assigned: 'total_assigned'
+};
+
 
 // Valid charge types
 const VALID_CHARGE_TYPES = ['individual', 'all', 'class', 'grade', 'custom'];
@@ -120,9 +141,10 @@ export const getAllStudentCharges = (options = {}) => {
     query += ` WHERE ${conditions.join(' AND ')}`;
   }
 
+  const __sort = resolveOrder(STUDENT_CHARGE_SORT_COLUMNS, 'sc.created_at', 'DESC', orderBy, orderDir);
   query += `
     GROUP BY sc.id
-    ORDER BY ${orderBy} ${orderDir}
+    ORDER BY ${__sort.column} ${__sort.direction}
     LIMIT ? OFFSET ?
   `;
 
@@ -223,8 +245,8 @@ export const createStudentCharge = (chargeData) => {
 
   const query = `
     INSERT INTO ${TABLE} 
-      (name, description, amount, charge_type, class_id, due_date, created_by, updated_by)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (name, description, amount, amount_cents, charge_type, class_id, due_date, created_by, updated_by)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   const stmt = db.prepare(query);
@@ -232,6 +254,7 @@ export const createStudentCharge = (chargeData) => {
     name,
     description,
     amount,
+    toCents(amount),
     chargeType,
     classId || null,
     dueDate || null,
@@ -279,6 +302,8 @@ export const updateStudentCharge = (id, chargeData, updatedBy) => {
   if (amount !== undefined) {
     updates.push(`amount = ?`);
     params.push(amount);
+    updates.push(`amount_cents = ?`);
+    params.push(toCents(amount));
   }
   if (chargeType !== undefined) {
     updates.push(`charge_type = ?`);

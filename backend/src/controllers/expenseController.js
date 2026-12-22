@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../utils/safeError.js';
 import * as expenseService from '../services/expenseService.js';
 
 /**
@@ -98,7 +99,7 @@ export const getExpenses = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -141,7 +142,7 @@ export const getAllExpenses = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -173,7 +174,7 @@ export const getExpenseById = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -205,7 +206,7 @@ export const getExpenseByReceiptNumber = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -260,7 +261,7 @@ export const getExpensesByCategory = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -292,7 +293,7 @@ export const getExpensesByDateRange = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -320,7 +321,7 @@ export const getExpenseStatistics = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -338,19 +339,22 @@ export const getExpenseStatistics = async (req, res, next) => {
  * - paymentMethodId (optional): Payment method ID
  * - expenseDate (required): Expense date (YYYY-MM-DD)
  * - notes (optional): Additional notes
- * - createdBy (required): User ID who created the record
- * 
+ *
+ * `createdBy` is NEVER accepted from the client - it is always the
+ * authenticated requester's own user id (req.user.id).
+ *
  * Response: 201 Created with the created expense record or 400 if validation fails
  */
 export const createExpense = async (req, res, next) => {
   try {
     const body = req.body;
+    const createdBy = req.user.id;
 
     // Validate required fields
-    if (!body.expenseCategoryId || !body.amount || !body.vendorName || !body.expenseDate || !body.createdBy) {
+    if (!body.expenseCategoryId || !body.amount || !body.vendorName || !body.expenseDate) {
       return res.status(400).json({
         success: false,
-        error: 'Required fields: expenseCategoryId, amount, vendorName, expenseDate, createdBy'
+        error: 'Required fields: expenseCategoryId, amount, vendorName, expenseDate'
       });
     }
 
@@ -371,14 +375,6 @@ export const createExpense = async (req, res, next) => {
       });
     }
 
-    // Validate createdBy is a number
-    if (isNaN(parseInt(body.createdBy, 10))) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid createdBy. Must be a number.'
-      });
-    }
-
     const result = await expenseService.createExpense({
       expenseCategoryId: parseInt(body.expenseCategoryId, 10),
       amount: amountNum,
@@ -388,7 +384,7 @@ export const createExpense = async (req, res, next) => {
       paymentMethodId: body.paymentMethodId ? parseInt(body.paymentMethodId, 10) : undefined,
       expenseDate: body.expenseDate,
       notes: body.notes,
-      createdBy: parseInt(body.createdBy, 10)
+      createdBy
     });
 
     if (!result.success) {
@@ -399,7 +395,7 @@ export const createExpense = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -485,7 +481,7 @@ export const updateExpense = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -507,7 +503,7 @@ export const deleteExpense = async (req, res, next) => {
       });
     }
 
-    const result = await expenseService.deleteExpense(id);
+    const result = await expenseService.deleteExpense(id, req.user.id, req.body?.reason || null);
 
     if (!result.success) {
       return res.status(result.error.includes('not found') ? 404 : 400).json(result);
@@ -517,7 +513,7 @@ export const deleteExpense = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -525,10 +521,10 @@ export const deleteExpense = async (req, res, next) => {
 /**
  * Verify an expense record
  * POST /api/expenses/:id/verify
- * 
- * Request Body:
- * - verifiedBy (required): User ID who verified the record
- * 
+ *
+ * `verifiedBy` is always the authenticated requester (req.user.id) - never
+ * accepted from the request body.
+ *
  * Response: 200 OK with verified expense record or 404 if not found
  */
 export const verifyExpense = async (req, res, next) => {
@@ -542,22 +538,7 @@ export const verifyExpense = async (req, res, next) => {
       });
     }
 
-    const { verifiedBy } = req.body;
-
-    if (!verifiedBy) {
-      return res.status(400).json({
-        success: false,
-        error: 'verifiedBy is required.'
-      });
-    }
-
-    const verifiedByNum = parseInt(verifiedBy, 10);
-    if (isNaN(verifiedByNum)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid verifiedBy. Must be a number.'
-      });
-    }
+    const verifiedByNum = req.user.id;
 
     const result = await expenseService.verifyExpense(id, verifiedByNum);
 
@@ -569,7 +550,7 @@ export const verifyExpense = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -623,7 +604,7 @@ export const searchExpenses = async (req, res, next) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };

@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../utils/safeError.js';
 import * as schoolFeeService from '../services/schoolFeeService.js';
 
 /**
@@ -62,7 +63,7 @@ export const getSchoolFeePayments = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -90,7 +91,7 @@ export const getAllSchoolFeePayments = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -126,7 +127,7 @@ export const getSchoolFeePaymentById = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -155,7 +156,7 @@ export const getSchoolFeePaymentsByStudent = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -184,7 +185,7 @@ export const getStudentSchoolFeeBalance = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -210,7 +211,7 @@ export const getStudentsInArrears = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -236,7 +237,7 @@ export const getSchoolFeeStatistics = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -256,7 +257,7 @@ export const getSchoolFeeSummary = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -336,7 +337,7 @@ export const createSchoolFeePayment = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -425,13 +426,14 @@ export const updateSchoolFeePayment = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
 
 /**
- * Delete a school fee payment
+ * Reverse a posted school fee payment (posted financial records are never
+ * hard-deleted - see schoolFeeService.deleteSchoolFeePayment).
  * DELETE /api/school-fees/:id
  */
 export const deleteSchoolFeePayment = (req, res) => {
@@ -445,23 +447,22 @@ export const deleteSchoolFeePayment = (req, res) => {
       });
     }
 
-    const deleted = schoolFeeService.deleteSchoolFeePayment(id);
-    
-    if (!deleted) {
-      return res.status(404).json({
-        success: false,
-        error: 'School fee payment not found'
-      });
+    const result = schoolFeeService.deleteSchoolFeePayment(id, req.user.id, req.body?.reason || null);
+
+    if (!result.success) {
+      const statusCode = result.error === 'School fee payment not found' ? 404 : 400;
+      return res.status(statusCode).json(result);
     }
 
     res.json({
       success: true,
-      message: 'School fee payment deleted successfully'
+      message: result.message,
+      data: result.data
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };

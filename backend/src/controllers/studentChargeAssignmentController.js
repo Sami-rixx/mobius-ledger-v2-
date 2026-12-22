@@ -1,3 +1,4 @@
+import { safeErrorMessage } from '../utils/safeError.js';
 import * as studentChargeAssignmentService from '../services/studentChargeAssignmentService.js';
 
 /**
@@ -68,7 +69,7 @@ export const getStudentChargeAssignments = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -107,7 +108,7 @@ export const getAllStudentChargeAssignments = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -143,7 +144,7 @@ export const getStudentChargeAssignmentById = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -178,7 +179,7 @@ export const getStudentChargeAssignmentsByCharge = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -213,7 +214,7 @@ export const getStudentChargeAssignmentsByStudent = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -242,7 +243,7 @@ export const getUnpaidStudentChargeAssignmentsByStudent = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -271,7 +272,7 @@ export const getUnpaidStudentChargeAssignmentsByCharge = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -291,7 +292,7 @@ export const getUnpaidStudentChargeAssignmentsByCharge = (req, res) => {
 export const createStudentChargeAssignment = (req, res) => {
   try {
     const assignmentData = req.body;
-    const assignedBy = req.user?.id || 1;
+    const assignedBy = req.user.id;
 
     // Validate required fields
     if (!assignmentData.chargeId) {
@@ -321,7 +322,7 @@ export const createStudentChargeAssignment = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -343,7 +344,7 @@ export const createStudentChargeAssignment = (req, res) => {
 export const createMultipleStudentChargeAssignments = (req, res) => {
   try {
     const { assignments } = req.body;
-    const assignedBy = req.user?.id || 1;
+    const assignedBy = req.user.id;
 
     if (!assignments || !Array.isArray(assignments) || assignments.length === 0) {
       return res.status(400).json({
@@ -365,7 +366,7 @@ export const createMultipleStudentChargeAssignments = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -392,7 +393,7 @@ export const updateStudentChargeAssignment = (req, res) => {
     }
 
     const assignmentData = req.body;
-    const updatedBy = req.user?.id || 1;
+    const updatedBy = req.user.id;
 
     // Validate amount if provided
     if (assignmentData.amount !== undefined && assignmentData.amount <= 0) {
@@ -416,7 +417,7 @@ export const updateStudentChargeAssignment = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -446,7 +447,7 @@ export const markAssignmentAsPaid = async (req, res) => {
     }
 
     const paymentData = req.body;
-    const recordedBy = req.user?.id || 1;
+    const recordedBy = req.user.id;
 
     const result = await studentChargeAssignmentService.markAssignmentAsPaid(
       id,
@@ -462,13 +463,14 @@ export const markAssignmentAsPaid = async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
 
 /**
- * Mark an assignment as unpaid
+ * Reverse a paid assignment's payment (posted financial records are never
+ * silently un-posted - see studentChargeAssignmentService.markAssignmentAsUnpaid).
  * POST /api/charges/assignments/:id/unpay
  */
 export const markAssignmentAsUnpaid = (req, res) => {
@@ -482,19 +484,20 @@ export const markAssignmentAsUnpaid = (req, res) => {
       });
     }
 
-    const reversedBy = req.user?.id || 1;
+    const reversedBy = req.user.id;
+    const reason = req.body?.reason || null;
 
-    const assignment = studentChargeAssignmentService.markAssignmentAsUnpaid(id, reversedBy);
+    const result = studentChargeAssignmentService.markAssignmentAsUnpaid(id, reversedBy, reason);
 
     res.json({
       success: true,
-      data: assignment,
-      message: 'Assignment marked as unpaid successfully'
+      data: result,
+      message: 'Assignment payment reversed successfully'
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -514,7 +517,7 @@ export const deleteStudentChargeAssignment = (req, res) => {
       });
     }
 
-    const deletedBy = req.user?.id || 1;
+    const deletedBy = req.user.id;
     const deleted = studentChargeAssignmentService.deleteStudentChargeAssignment(id, deletedBy);
 
     if (!deleted) {
@@ -531,7 +534,7 @@ export const deleteStudentChargeAssignment = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -551,7 +554,7 @@ export const deleteStudentChargeAssignmentsByCharge = (req, res) => {
       });
     }
 
-    const deletedBy = req.user?.id || 1;
+    const deletedBy = req.user.id;
     const deletedCount = studentChargeAssignmentService.deleteStudentChargeAssignmentsByCharge(
       chargeId,
       deletedBy
@@ -565,7 +568,7 @@ export const deleteStudentChargeAssignmentsByCharge = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -591,7 +594,7 @@ export const getStudentChargeAssignmentStatistics = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -637,7 +640,7 @@ export const isStudentAssignedToCharge = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -666,7 +669,7 @@ export const getStudentOutstandingChargeAmount = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -686,7 +689,7 @@ export const getOutstandingChargesSummary = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };

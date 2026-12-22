@@ -9,6 +9,7 @@
  * - Session validation and management
  */
 
+import { safeErrorMessage } from '../utils/safeError.js';
 import {
   validateSession,
   getPaginatedSessions,
@@ -36,6 +37,26 @@ import {
 // Default pagination
 const DEFAULT_PAGE = 1;
 const DEFAULT_PAGE_SIZE = 20;
+
+/**
+ * Strip the hashed session token and CSRF token from a session row before
+ * it is ever sent to a client. These are internal secrets of the session
+ * mechanism itself (a hash of the bearer credential, and the per-session
+ * CSRF binding value) - even though session_token is now a SHA-256 hash
+ * rather than the raw bearer token, it has no legitimate reason to ever
+ * leave the server, and this endpoint is reachable by Admin users who
+ * should be able to see *that* sessions exist/their metadata without
+ * being handed security-mechanism internals.
+ */
+function redactSession(session) {
+  if (!session) return session;
+  const { session_token, csrf_token, ...safe } = session;
+  return safe;
+}
+
+function redactSessions(sessions) {
+  return Array.isArray(sessions) ? sessions.map(redactSession) : sessions;
+}
 
 /**
  * List user sessions with pagination and filtering
@@ -68,13 +89,13 @@ export const listSessions = (req, res) => {
     const result = getPaginatedSessions(options);
     res.json({
       success: true,
-      data: result.data,
+      data: redactSessions(result.data),
       pagination: result.pagination
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -103,7 +124,7 @@ export const countSessions = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -134,12 +155,12 @@ export const getSingleSession = (req, res) => {
 
     res.json({
       success: true,
-      data: session
+      data: redactSession(session)
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -170,12 +191,12 @@ export const getSessionByTokenHandler = (req, res) => {
 
     res.json({
       success: true,
-      data: session
+      data: redactSession(session)
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -198,12 +219,12 @@ export const getActiveSessionsByUserHandler = (req, res) => {
     const sessions = getActiveSessionsByUser(userId);
     res.json({
       success: true,
-      data: sessions
+      data: redactSessions(sessions)
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -228,12 +249,12 @@ export const createUserSession = (req, res) => {
     const session = createSession(data);
     res.status(201).json({
       success: true,
-      data: session
+      data: redactSession(session)
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -274,12 +295,12 @@ export const updateUserSessionHandler = (req, res) => {
 
     res.json({
       success: true,
-      data: session
+      data: redactSession(session)
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -315,7 +336,7 @@ export const deactivateUserSessionHandler = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -344,7 +365,7 @@ export const deactivateAllUserSessionsHandler = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -364,7 +385,7 @@ export const deactivateExpiredSessionsHandler = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -400,7 +421,7 @@ export const deleteUserSessionHandler = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -428,7 +449,7 @@ export const deleteAllUserSessionsHandler = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -465,7 +486,7 @@ export const validateSessionTokenHandler = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -497,13 +518,13 @@ export const extendSessionHandler = (req, res) => {
 
     res.json({
       success: true,
-      data: session,
+      data: redactSession(session),
       message: `Session extended by ${extendByHours} hours`
     });
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };
@@ -522,7 +543,7 @@ export const getSessionStatsHandler = (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      error: error.message
+      error: safeErrorMessage(error)
     });
   }
 };

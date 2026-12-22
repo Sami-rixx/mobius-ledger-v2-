@@ -1,4 +1,6 @@
 import db from '../config/database.js';
+import { resolveOrder } from '../utils/sortUtils.js';
+import { toCents } from '../utils/money.js';
 
 /**
  * Student Charge Assignment Model
@@ -40,6 +42,23 @@ const FIELDS = {
   PAYMENT_TRANSACTION_ID: 'payment_transaction_id',
   NOTES: 'notes'
 };
+
+// Allowlist of symbolic sort keys -> real column expressions (prevents
+// ORDER BY SQL injection from client-supplied orderBy/orderDir values).
+const STUDENT_CHARGE_ASSIGNMENT_SORT_COLUMNS = {
+  'sca.amount': 'sca.amount',
+  'sca.assigned_at': 'sca.assigned_at',
+  'sca.charge_id': 'sca.charge_id',
+  'sca.id': 'sca.id',
+  'sca.paid': 'sca.paid',
+  'sca.paid_at': 'sca.paid_at',
+  'sca.student_id': 'sca.student_id',
+  last_name: 's.last_name',
+  admission_number: 's.admission_number',
+  class_name: 'c.name',
+  receipt_number: 't.receipt_number'
+};
+
 
 /**
  * Get all student charge assignments with optional filtering
@@ -124,8 +143,9 @@ export const getAllStudentChargeAssignments = (options = {}) => {
     query += ` WHERE ${conditions.join(' AND ')}`;
   }
 
+  const __sort = resolveOrder(STUDENT_CHARGE_ASSIGNMENT_SORT_COLUMNS, 'sca.assigned_at', 'DESC', orderBy, orderDir);
   query += `
-    ORDER BY ${orderBy} ${orderDir}
+    ORDER BY ${__sort.column} ${__sort.direction}
     LIMIT ? OFFSET ?
   `;
 
@@ -245,12 +265,12 @@ export const createStudentChargeAssignment = (assignmentData) => {
 
   const query = `
     INSERT INTO ${TABLE} 
-      (charge_id, student_id, amount, notes)
-    VALUES (?, ?, ?, ?)
+      (charge_id, student_id, amount, amount_cents, notes)
+    VALUES (?, ?, ?, ?, ?)
   `;
 
   const stmt = db.prepare(query);
-  const result = stmt.run(chargeId, studentId, finalAmount, notes || null);
+  const result = stmt.run(chargeId, studentId, finalAmount, toCents(finalAmount), notes || null);
 
   return getStudentChargeAssignmentById(result.lastInsertRowid);
 };
@@ -304,6 +324,8 @@ export const updateStudentChargeAssignment = (id, assignmentData) => {
   if (amount !== undefined) {
     updates.push(`amount = ?`);
     params.push(amount);
+    updates.push(`amount_cents = ?`);
+    params.push(toCents(amount));
   }
   if (paid !== undefined) {
     updates.push(`paid = ?`);
